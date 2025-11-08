@@ -1,0 +1,307 @@
+/* book_manager.c
+   Logic Building and Elementary Programming - LBEP - Assignment
+   Chương trình quản lý sách: thêm, hiển thị, tìm, xóa, sửa, lưu file.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#define MAX_TITLE 200
+#define MAX_AUTHOR 100
+#define MAX_BOOKS 1000
+#define DATA_FILE "books.txt"
+
+typedef struct {
+    char code[7]; // "XXYYYY" + '\0'
+    char title[MAX_TITLE];
+    char author[MAX_AUTHOR];
+} Book;
+
+Book books[MAX_BOOKS];
+int count_books = 0;
+
+/* --- Utility --- */
+void strip_newline(char *s) {
+    size_t n = strlen(s);
+    if (n>0 && s[n-1]=='\n') s[n-1] = '\0';
+}
+
+/* trim leading/trailing spaces */
+void trim(char *s){
+    // trim leading
+    char *start = s;
+    while(*start && isspace((unsigned char)*start)) start++;
+    if (start != s) memmove(s, start, strlen(start)+1);
+    // trim trailing
+    int len = strlen(s);
+    while(len>0 && isspace((unsigned char)s[len-1])) { s[len-1] = '\0'; len--; }
+}
+
+/* Validate code: format XXYYYY where X = letter, Y = digit, total length 6 */
+int validate_code(const char *code) {
+    if (strlen(code) != 6) return 0;
+    if (!isalpha((unsigned char)code[0]) || !isalpha((unsigned char)code[1])) return 0;
+    for (int i=2;i<6;i++) if (!isdigit((unsigned char)code[i])) return 0;
+    return 1;
+}
+
+/* Validate name/author: not empty, only letters, digits, spaces (no special chars) */
+int validate_text_field(const char *s) {
+    if (s == NULL) return 0;
+    int n = strlen(s);
+    if (n == 0) return 0;
+    for (int i=0;i<n;i++) {
+        unsigned char ch = s[i];
+        if (!(isalnum(ch) || isspace(ch))) return 0;
+    }
+    return 1;
+}
+
+/* Find book index by code, -1 if not found */
+int find_book_index(const char *code) {
+    for (int i=0;i<count_books;i++) {
+        if (strcmp(books[i].code, code) == 0) return i;
+    }
+    return -1;
+}
+
+/* --- File IO --- */
+/* Save to file (overwrite). Each line: code|title|author\n */
+int save_to_file() {
+    FILE *f = fopen(DATA_FILE, "w");
+    if (!f) return 0;
+    for (int i=0;i<count_books;i++) {
+        // Replace any '|' in title/author just in case (though validation forbids it)
+        fprintf(f, "%s|%s|%s\n", books[i].code, books[i].title, books[i].author);
+    }
+    fclose(f);
+    return 1;
+}
+
+/* Load from file if exists */
+void load_from_file() {
+    FILE *f = fopen(DATA_FILE, "r");
+    if (!f) return;
+    char line[1024];
+    while (fgets(line, sizeof(line), f)) {
+        strip_newline(line);
+        char *p1 = strchr(line, '|');
+        if (!p1) continue;
+        char *p2 = strchr(p1+1, '|');
+        if (!p2) continue;
+        *p1 = '\0';
+        *p2 = '\0';
+        if (count_books >= MAX_BOOKS) break;
+        strncpy(books[count_books].code, line, sizeof(books[count_books].code)-1);
+        books[count_books].code[6] = '\0';
+        strncpy(books[count_books].title, p1+1, MAX_TITLE-1);
+        books[count_books].title[MAX_TITLE-1]='\0';
+        strncpy(books[count_books].author, p2+1, MAX_AUTHOR-1);
+        books[count_books].author[MAX_AUTHOR-1]='\0';
+        count_books++;
+    }
+    fclose(f);
+}
+
+/* --- Operations --- */
+void add_book() {
+    if (count_books >= MAX_BOOKS) {
+        printf("Kho sách đầy. Không thể thêm nữa.\n");
+        return;
+    }
+    char code_in[64], title_in[MAX_TITLE], author_in[MAX_AUTHOR];
+
+    while (1) {
+        printf("Nhập mã sách (định dạng XXYYYY, vd JC2008): ");
+        if (!fgets(code_in, sizeof(code_in), stdin)) return;
+        strip_newline(code_in);
+        trim(code_in);
+        if (!validate_code(code_in)) {
+            printf("Mã không hợp lệ. Yêu cầu 2 chữ cái + 4 chữ số, ví dụ 'JC2008'.\n");
+            continue;
+        }
+        if (find_book_index(code_in) != -1) {
+            printf("Mã này đã tồn tại. Vui lòng nhập mã khác.\n");
+            continue;
+        }
+        break;
+    }
+
+    while (1) {
+        printf("Nhập tên sách: ");
+        if (!fgets(title_in, sizeof(title_in), stdin)) return;
+        strip_newline(title_in);
+        trim(title_in);
+        if (!validate_text_field(title_in)) {
+            printf("Tên sách không hợp lệ. Không được bỏ trống và không chứa ký tự đặc biệt.\n");
+            continue;
+        }
+        break;
+    }
+
+    while (1) {
+        printf("Nhập tên tác giả: ");
+        if (!fgets(author_in, sizeof(author_in), stdin)) return;
+        strip_newline(author_in);
+        trim(author_in);
+        if (!validate_text_field(author_in)) {
+            printf("Tên tác giả không hợp lệ. Không được bỏ trống và không chứa ký tự đặc biệt.\n");
+            continue;
+        }
+        break;
+    }
+
+    strncpy(books[count_books].code, code_in, 6);
+    books[count_books].code[6] = '\0';
+    strncpy(books[count_books].title, title_in, MAX_TITLE-1);
+    books[count_books].title[MAX_TITLE-1] = '\0';
+    strncpy(books[count_books].author, author_in, MAX_AUTHOR-1);
+    books[count_books].author[MAX_AUTHOR-1] = '\0';
+    count_books++;
+    printf("Thêm sách thành công.\n");
+}
+
+void display_books() {
+    if (count_books == 0) {
+        printf("Không có sách trong kho.\n");
+        return;
+    }
+    printf("\nDanh sách sách (%d):\n", count_books);
+    printf("%-8s | %-40s | %-30s\n", "Mã", "Tên sách", "Tác giả");
+    printf("--------------------------------------------------------------------------------\n");
+    for (int i=0;i<count_books;i++) {
+        printf("%-8s | %-40s | %-30s\n", books[i].code, books[i].title, books[i].author);
+    }
+    printf("\n");
+}
+
+void search_book() {
+    char code_in[64];
+    printf("Nhập mã sách cần tìm: ");
+    if (!fgets(code_in, sizeof(code_in), stdin)) return;
+    strip_newline(code_in);
+    trim(code_in);
+    int idx = find_book_index(code_in);
+    if (idx == -1) {
+        printf("Không tìm thấy sách có mã '%s'.\n", code_in);
+        return;
+    }
+    printf("Thông tin sách:\n");
+    printf("Mã: %s\n", books[idx].code);
+    printf("Tên: %s\n", books[idx].title);
+    printf("Tác giả: %s\n", books[idx].author);
+}
+
+void delete_book() {
+    char code_in[64];
+    printf("Nhập mã sách cần xóa: ");
+    if (!fgets(code_in, sizeof(code_in), stdin)) return;
+    strip_newline(code_in);
+    trim(code_in);
+    int idx = find_book_index(code_in);
+    if (idx == -1) {
+        printf("Không tìm thấy sách có mã '%s'.\n", code_in);
+        return;
+    }
+    // shift left
+    for (int i=idx;i<count_books-1;i++) books[i] = books[i+1];
+    count_books--;
+    printf("Xóa sách thành công. Danh sách hiện tại:\n");
+    display_books();
+}
+
+void edit_book() {
+    char code_in[64];
+    char tmp[MAX_TITLE];
+    printf("Nhập mã sách cần sửa: ");
+    if (!fgets(code_in, sizeof(code_in), stdin)) return;
+    strip_newline(code_in);
+    trim(code_in);
+    int idx = find_book_index(code_in);
+    if (idx == -1) {
+        printf("Không tìm thấy sách có mã '%s'.\n", code_in);
+        return;
+    }
+    printf("Sách cần sửa (mã %s):\n", books[idx].code);
+    printf("1. Sửa tên sách\n2. Sửa tác giả\n3. Sửa cả hai\nChọn (1/2/3): ");
+    if (!fgets(tmp, sizeof(tmp), stdin)) return;
+    int choice = atoi(tmp);
+    if (choice == 1 || choice == 3) {
+        while (1) {
+            printf("Nhập tên sách mới: ");
+            if (!fgets(tmp, sizeof(tmp), stdin)) return;
+            strip_newline(tmp);
+            trim(tmp);
+            if (!validate_text_field(tmp)) {
+                printf("Tên sách không hợp lệ.\n"); continue;
+            }
+            strncpy(books[idx].title, tmp, MAX_TITLE-1);
+            books[idx].title[MAX_TITLE-1] = '\0';
+            break;
+        }
+    }
+    if (choice == 2 || choice == 3) {
+        while (1) {
+            printf("Nhập tác giả mới: ");
+            if (!fgets(tmp, sizeof(tmp), stdin)) return;
+            strip_newline(tmp);
+            trim(tmp);
+            if (!validate_text_field(tmp)) {
+                printf("Tên tác giả không hợp lệ.\n"); continue;
+            }
+            strncpy(books[idx].author, tmp, MAX_AUTHOR-1);
+            books[idx].author[MAX_AUTHOR-1] = '\0';
+            break;
+        }
+    }
+    printf("Sửa thông tin thành công. Thông tin mới:\n");
+    printf("Mã: %s\nTên: %s\nTác giả: %s\n", books[idx].code, books[idx].title, books[idx].author);
+}
+
+/* --- Menu --- */
+void show_menu() {
+    printf("\n===== QUẢN LÝ SÁCH - MENU =====\n");
+    printf("1. Thêm mới sách\n");
+    printf("2. Hiển thị danh sách sách\n");
+    printf("3. Tìm sách theo mã\n");
+    printf("4. Xóa sách theo mã\n");
+    printf("5. Sửa thông tin sách\n");
+    printf("6. Lưu thông tin ra file\n");
+    printf("0. Thoát\n");
+    printf("Chọn (0-6): ");
+}
+
+int main() {
+    load_from_file();
+    char line[256];
+    while (1) {
+        show_menu();
+        if (!fgets(line, sizeof(line), stdin)) break;
+        int choice = atoi(line);
+        switch (choice) {
+            case 1: add_book(); break;
+            case 2: display_books(); break;
+            case 3: search_book(); break;
+            case 4: delete_book(); break;
+            case 5: edit_book(); break;
+            case 6:
+                if (save_to_file()) printf("Lưu vào '%s' thành công.\n", DATA_FILE);
+                else printf("Lỗi khi lưu file.\n");
+                break;
+            case 0:
+                printf("Bạn có muốn lưu trước khi thoát? (y/n): ");
+                if (!fgets(line, sizeof(line), stdin)) { return 0; }
+                if (line[0]=='y' || line[0]=='Y') {
+                    if (save_to_file()) printf("Lưu thành công.\n");
+                    else printf("Lưu thất bại.\n");
+                }
+                printf("Thoát chương trình. Tạm biệt!\n");
+                return 0;
+            default:
+                printf("Lựa chọn không hợp lệ. Vui lòng thử lại.\n");
+        }
+    }
+    return 0;
+}
